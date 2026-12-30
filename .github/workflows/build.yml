@@ -1,0 +1,60 @@
+name: Build APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.47.9"
+          channel: stable
+          cache: true
+
+      - name: Create Android project
+        run: flutter create . --org com.rafi --project-name rafi --platforms=android
+
+      - name: Rename app
+        run: sed -i 's/android:label="[^"]*"/android:label="رفّي"/' android/app/src/main/AndroidManifest.xml
+
+      - name: Add packages
+        run: flutter pub add pdfx file_picker path_provider shared_preferences
+
+      - name: Fix compileSdk for plugins
+        run: |
+          mkdir -p $HOME/.gradle/init.d
+          cat > $HOME/.gradle/init.d/compilesdk.gradle <<'EOF'
+          allprojects {
+              afterEvaluate { p ->
+                  if (p.plugins.hasPlugin('com.android.library')) {
+                      try {
+                          p.android.compileSdk = 36
+                      } catch (Throwable e) {
+                          p.android.compileSdkVersion(36)
+                      }
+                  }
+              }
+          }
+          EOF
+
+      - name: Build APK
+        run: flutter build apk --release
+
+      - name: Publish APK to Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp build/app/outputs/flutter-apk/app-release.apk rafi.apk
+          gh release create "build-${{ github.run_number }}" rafi.apk --repo "${{ github.repository }}" --title "Build ${{ github.run_number }}" --notes "APK"
