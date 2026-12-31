@@ -27,10 +27,31 @@ jobs:
         run: flutter create . --org com.rafi --project-name rafi --platforms=android
 
       - name: Rename app
-        run: sed -i 's/android:label="[^"]*"/android:label="رفّي"/' android/app/src/main/AndroidManifest.xml
+        run: |
+          sed -i 's/android:label="[^"]*"/android:label="ألواح"/' android/app/src/main/AndroidManifest.xml
+          sed -i "s/title: 'رفّي'/title: 'ألواح'/" lib/main.dart
 
       - name: Add packages
         run: flutter pub add pdfx file_picker path_provider shared_preferences
+
+      - name: App icon
+        run: |
+          IMG=$(ls *.png | head -1)
+          mkdir -p assets/icon
+          cp "$IMG" assets/icon/icon.png
+          convert "$IMG" -resize 720x720 -background "#133A51" -gravity center -extent 1024x1024 assets/icon/fg.png
+          flutter pub add --dev flutter_launcher_icons:0.13.1
+          cat >> pubspec.yaml <<'EOF'
+
+          flutter_launcher_icons:
+            android: true
+            ios: false
+            image_path: "assets/icon/icon.png"
+            adaptive_icon_background: "#133A51"
+            adaptive_icon_foreground: "assets/icon/fg.png"
+          EOF
+          flutter pub get
+          dart run flutter_launcher_icons
 
       - name: Fix compileSdk for plugins
         run: |
@@ -52,9 +73,17 @@ jobs:
       - name: Build APK
         run: flutter build apk --release
 
+      - name: Upload Artifact
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: alwah-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 1
+
       - name: Publish APK to Releases
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp build/app/outputs/flutter-apk/app-release.apk rafi.apk
-          gh release create "build-${{ github.run_number }}" rafi.apk --repo "${{ github.repository }}" --title "Build ${{ github.run_number }}" --notes "APK"
+          cp build/app/outputs/flutter-apk/app-release.apk alwah.apk
+          gh release create "build-${{ github.run_number }}" alwah.apk --repo "${{ github.repository }}" --title "Build ${{ github.run_number }}" --notes "APK"
